@@ -1,0 +1,5 @@
+{
+  "protocol": 1,
+  "spec": "../MOBILE-PROTOCOL.md",
+  "files": ["server-messages.json", "client-messages.json", "close-codes.json", "urls.json", "pcm.json", "scenarios.json"]
+}

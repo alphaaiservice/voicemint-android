@@ -1,0 +1,26 @@
+{
+  "description": "MOBILE-PROTOCOL.md rule C5: (close code, was the session live, last server error message) -> error kind, or null for a normal end. A transport failure is code 1006.",
+  "cases": [
+    {"code": 1000, "was_live": true, "server_message": null, "expect": null},
+    {"code": 1000, "was_live": false, "server_message": null, "expect": null},
+    {"code": 1000, "was_live": true, "server_message": "Sessions are capped at 30 minutes.", "expect": null},
+    {"code": 1000, "was_live": false, "server_message": "Something went wrong.", "expect": "server"},
+    {"code": 1000, "was_live": false, "server_message": "Credits could not be checked.", "expect": "no-credits"},
+    {"code": 4401, "was_live": false, "server_message": null, "expect": "unauthenticated"},
+    {"code": 4401, "was_live": true, "server_message": null, "expect": "unauthenticated"},
+    {"code": 4402, "was_live": false, "server_message": null, "expect": "no-credits"},
+    {"code": 4402, "was_live": false, "server_message": "Not enough credits for a voice session.", "expect": "no-credits"},
+    {"code": 4403, "was_live": false, "server_message": null, "expect": "forbidden"},
+    {"code": 4403, "was_live": false, "server_message": "This agent's voice is not available right now.", "expect": "forbidden"},
+    {"code": 4404, "was_live": false, "server_message": null, "expect": "not-found"},
+    {"code": 4429, "was_live": false, "server_message": "Voice capacity is full", "expect": "busy"},
+    {"code": 1013, "was_live": false, "server_message": null, "expect": "busy"},
+    {"code": 1013, "was_live": false, "server_message": "Credits could not be checked.", "expect": "no-credits"},
+    {"code": 1006, "was_live": true, "server_message": null, "expect": "connection-lost"},
+    {"code": 1006, "was_live": false, "server_message": null, "expect": "connect-failed"},
+    {"code": 1011, "was_live": true, "server_message": null, "expect": "connection-lost"},
+    {"code": 1001, "was_live": true, "server_message": "Server restarting", "expect": null},
+    {"code": 4000, "was_live": false, "server_message": "Insufficient BALANCE", "expect": "no-credits"},
+    {"code": 4000, "was_live": false, "server_message": "", "expect": "connect-failed"}
+  ]
+}

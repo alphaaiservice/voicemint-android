@@ -1,0 +1,13 @@
+{
+  "description": "Client text frames. Compare as parsed JSON (key order and whitespace are free). 'text' cases: input to sendText -> the frame, or null when nothing is sent (sendText returns false).",
+  "stop": {"type": "stop"},
+  "text": [
+    {"input": "Hello", "expect": {"type": "text", "text": "Hello"}},
+    {"input": "  padded \n", "expect": {"type": "text", "text": "padded"}},
+    {"input": "say \"hi\" \\ ok", "expect": {"type": "text", "text": "say \"hi\" \\ ok"}},
+    {"input": "line1\nline2", "expect": {"type": "text", "text": "line1\nline2"}},
+    {"input": "नमस्ते 😀", "expect": {"type": "text", "text": "नमस्ते 😀"}},
+    {"input": "", "expect": null},
+    {"input": "   \t\n", "expect": null}
+  ]
+}

@@ -1,0 +1,412 @@
+{
+  "description": "MOBILE-PROTOCOL.md rule C4: the session state machine driven with a fake socket and a fake audio engine. Each step is one input; 'expect' is the exact, ordered log the step produces (effects on the fakes and events to the app). An 'event' entry is also the payload the React Native / Flutter bridges deliver. Compare 'level' with a tolerance of 1e-6; for 'error' compare 'message' / 'close_code' only when the key is present.",
+  "defaults": {
+    "token": "vm_lst_TESTTOKEN",
+    "ws_url": "wss://api.example.com/api/v1/agents/a1/live",
+    "permission": true,
+    "audio_start_fails": false
+  },
+  "steps_reference": {
+    "start": "session.start()",
+    "stop": "session.stop()",
+    "mute": "session.mute(value)",
+    "send_text": "session.sendText(text); its return value must equal 'returns'",
+    "socket_open": "the fake socket reports the handshake succeeded",
+    "server_text": "the fake socket delivers the text frame 'frame'",
+    "server_binary": "the fake socket delivers the binary frame 'hex'",
+    "socket_closed": "the fake socket reports the server closed it with 'code'",
+    "transport_failure": "the fake socket reports a network failure (no close code; treated as 1006)",
+    "mic_frame": "the fake audio engine delivers one microphone frame 'hex' (already PCM16 at rate_in)",
+    "playback_idle": "the fake audio engine reports its playback queue drained",
+    "audio_interrupted": "the fake audio engine reports an OS interruption (phone call, audio focus lost)"
+  },
+  "log_reference": {
+    "connect": "{effect, url, protocols}: socket opened with these subprotocols",
+    "send_text": "{effect, json}: a text frame, compared as parsed JSON",
+    "send_binary": "{effect, hex}",
+    "close": "{effect, code}: the client closed the socket",
+    "audio_start": "{effect, rate_in, rate_out}",
+    "play": "{effect, hex, rate}",
+    "flush": "{effect}",
+    "audio_stop": "{effect}",
+    "state": "{event, state}",
+    "transcript": "{event, role: user|agent, text, final}",
+    "level": "{event, level}",
+    "error": "{event, kind, message?, close_code?}",
+    "end": "{event, reason}"
+  },
+  "scenarios": [
+    {
+      "name": "happy path",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\",\"session_id\":\"agent_s1\",\"voice_path\":\"adk\",\"sample_rate_in\":16000,\"sample_rate_out\":24000}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "mic_frame", "hex": "01000200", "expect": [{"effect": "send_binary", "hex": "01000200"}]},
+        {"do": "server_text", "frame": "{\"type\":\"transcript\",\"role\":\"user\",\"text\":\"Hello\",\"is_final\":true,\"at_seconds\":1.2}", "expect": [
+          {"event": "transcript", "role": "user", "text": "Hello", "final": true}
+        ]},
+        {"do": "server_text", "frame": "{\"type\":\"transcript\",\"role\":\"persona\",\"text\":\"Hi, how\",\"is_final\":false,\"at_seconds\":1.9}", "expect": [
+          {"event": "transcript", "role": "agent", "text": "Hi, how", "final": false}
+        ]},
+        {"do": "server_binary", "hex": "00400040", "expect": [
+          {"effect": "play", "hex": "00400040", "rate": 24000},
+          {"event": "state", "state": "speaking"},
+          {"event": "level", "level": 0.5}
+        ]},
+        {"do": "server_binary", "hex": "0000", "expect": [
+          {"effect": "play", "hex": "0000", "rate": 24000},
+          {"event": "level", "level": 0.0}
+        ]},
+        {"do": "playback_idle", "expect": [
+          {"event": "state", "state": "listening"},
+          {"event": "level", "level": 0.0}
+        ]},
+        {"do": "playback_idle", "expect": []},
+        {"do": "send_text", "text": "  hi there ", "returns": true, "expect": [
+          {"effect": "send_text", "json": {"type": "text", "text": "hi there"}}
+        ]},
+        {"do": "send_text", "text": "   ", "returns": false, "expect": []},
+        {"do": "stop", "expect": [
+          {"effect": "send_text", "json": {"type": "stop"}},
+          {"effect": "audio_stop"},
+          {"effect": "close", "code": 1000},
+          {"event": "state", "state": "ended"},
+          {"event": "end", "reason": "user"}
+        ]},
+        {"do": "stop", "expect": []},
+        {"do": "server_binary", "hex": "00400040", "expect": []},
+        {"do": "socket_closed", "code": 1000, "expect": []}
+      ]
+    },
+    {
+      "name": "barge-in flushes playback",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\",\"session_id\":\"s\",\"sample_rate_in\":16000,\"sample_rate_out\":24000}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "server_binary", "hex": "00c00040", "expect": [
+          {"effect": "play", "hex": "00c00040", "rate": 24000},
+          {"event": "state", "state": "speaking"},
+          {"event": "level", "level": 0.5}
+        ]},
+        {"do": "server_text", "frame": "{\"type\":\"interrupted\"}", "expect": [
+          {"effect": "flush"},
+          {"event": "state", "state": "listening"},
+          {"event": "level", "level": 0.0}
+        ]},
+        {"do": "server_text", "frame": "{\"type\":\"interrupted\"}", "expect": [
+          {"effect": "flush"}
+        ]},
+        {"do": "server_binary", "hex": "0080", "expect": [
+          {"effect": "play", "hex": "0080", "rate": 24000},
+          {"event": "state", "state": "speaking"},
+          {"event": "level", "level": 1.0}
+        ]}
+      ]
+    },
+    {
+      "name": "nothing flows before ready; ready's rates are used",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "mic_frame", "hex": "0100", "expect": []},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_binary", "hex": "00400040", "expect": []},
+        {"do": "mic_frame", "hex": "0100", "expect": []},
+        {"do": "send_text", "text": "early", "returns": false, "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"interrupted\"}", "expect": [{"effect": "flush"}]},
+        {"do": "server_text", "frame": "{\"type\":\"ready\",\"session_id\":\"s\",\"sample_rate_in\":8000,\"sample_rate_out\":16000}", "expect": [
+          {"effect": "audio_start", "rate_in": 8000, "rate_out": 16000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "server_binary", "hex": "00400040", "expect": [
+          {"effect": "play", "hex": "00400040", "rate": 16000},
+          {"event": "state", "state": "speaking"},
+          {"event": "level", "level": 0.5}
+        ]},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": []}
+      ]
+    },
+    {
+      "name": "mute drops microphone frames",
+      "steps": [
+        {"do": "mute", "value": true, "expect": []},
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "mic_frame", "hex": "0100", "expect": []},
+        {"do": "mute", "value": false, "expect": []},
+        {"do": "mic_frame", "hex": "0200", "expect": [{"effect": "send_binary", "hex": "0200"}]},
+        {"do": "mute", "value": true, "expect": []},
+        {"do": "mic_frame", "hex": "0300", "expect": []},
+        {"do": "send_text", "text": "typed while muted", "returns": true, "expect": [
+          {"effect": "send_text", "json": {"type": "text", "text": "typed while muted"}}
+        ]}
+      ]
+    },
+    {
+      "name": "out of credits before ready",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"error\",\"message\":\"Not enough credits for a voice session.\"}", "expect": []},
+        {"do": "socket_closed", "code": 4402, "expect": [
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "no-credits", "message": "Not enough credits for a voice session.", "close_code": 4402},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]},
+        {"do": "stop", "expect": []}
+      ]
+    },
+    {
+      "name": "stale token",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "socket_closed", "code": 4401, "expect": [
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "unauthenticated", "message": null, "close_code": 4401},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "agent not found",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "socket_closed", "code": 4404, "expect": [
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "not-found", "close_code": 4404},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "server ends at the time cap",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "server_text", "frame": "{\"type\":\"error\",\"message\":\"Sessions are capped at 30 minutes.\"}", "expect": []},
+        {"do": "socket_closed", "code": 1000, "expect": [
+          {"effect": "audio_stop"},
+          {"event": "state", "state": "ended"},
+          {"event": "end", "reason": "server"}
+        ]}
+      ]
+    },
+    {
+      "name": "connection lost while speaking",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "server_binary", "hex": "00400040", "expect": [
+          {"effect": "play", "hex": "00400040", "rate": 24000},
+          {"event": "state", "state": "speaking"},
+          {"event": "level", "level": 0.5}
+        ]},
+        {"do": "transport_failure", "expect": [
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "connection-lost", "message": null, "close_code": 1006},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]},
+        {"do": "playback_idle", "expect": []},
+        {"do": "send_text", "text": "late", "returns": false, "expect": []}
+      ]
+    },
+    {
+      "name": "cannot connect",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "transport_failure", "expect": [
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "connect-failed", "close_code": 1006},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "a secret key is refused without touching the network",
+      "token": "vm_sk_live_SECRET",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "invalid-token", "close_code": null},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]},
+        {"do": "start", "expect": []}
+      ]
+    },
+    {
+      "name": "an empty token is refused",
+      "token": "",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "invalid-token", "close_code": null},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "microphone permission not granted",
+      "permission": false,
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "audio_stop"},
+          {"event": "error", "kind": "mic-denied", "close_code": null},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "audio engine fails to start",
+      "audio_start_fails": true,
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"effect": "send_text", "json": {"type": "stop"}},
+          {"effect": "audio_stop"},
+          {"effect": "close", "code": 1000},
+          {"event": "error", "kind": "audio", "close_code": null},
+          {"event": "state", "state": "error"},
+          {"event": "end", "reason": "error"}
+        ]}
+      ]
+    },
+    {
+      "name": "incoming phone call ends the session",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "audio_interrupted", "expect": [
+          {"effect": "send_text", "json": {"type": "stop"}},
+          {"effect": "audio_stop"},
+          {"effect": "close", "code": 1000},
+          {"event": "state", "state": "ended"},
+          {"event": "end", "reason": "audio-interrupted"}
+        ]}
+      ]
+    },
+    {
+      "name": "stop while the handshake is in flight",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "stop", "expect": [
+          {"effect": "audio_stop"},
+          {"effect": "close", "code": 1000},
+          {"event": "state", "state": "ended"},
+          {"event": "end", "reason": "user"}
+        ]},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": []}
+      ]
+    },
+    {
+      "name": "stop before start",
+      "steps": [
+        {"do": "stop", "expect": [
+          {"effect": "audio_stop"},
+          {"event": "state", "state": "ended"},
+          {"event": "end", "reason": "user"}
+        ]},
+        {"do": "start", "expect": []}
+      ]
+    },
+    {
+      "name": "junk frames and blank transcripts are ignored; start is once",
+      "steps": [
+        {"do": "start", "expect": [
+          {"event": "state", "state": "connecting"},
+          {"effect": "connect", "url": "wss://api.example.com/api/v1/agents/a1/live", "protocols": ["voicemint.live", "vm_lst_TESTTOKEN"]}
+        ]},
+        {"do": "start", "expect": []},
+        {"do": "socket_open", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"ready\"}", "expect": [
+          {"effect": "audio_start", "rate_in": 16000, "rate_out": 24000},
+          {"event": "state", "state": "listening"}
+        ]},
+        {"do": "server_text", "frame": "not json", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"pong\"}", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"transcript\",\"role\":\"persona\",\"text\":\"  \",\"is_final\":true}", "expect": []},
+        {"do": "server_text", "frame": "{\"type\":\"transcript\",\"role\":\"host\",\"text\":\"me\",\"is_final\":false}", "expect": [
+          {"event": "transcript", "role": "user", "text": "me", "final": false}
+        ]},
+        {"do": "server_binary", "hex": "", "expect": []}
+      ]
+    }
+  ]
+}

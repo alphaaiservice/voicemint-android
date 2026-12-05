@@ -1,0 +1,42 @@
+{
+  "description": "Audio helpers (MOBILE-PROTOCOL.md section 4). Hex strings are raw bytes, PCM16 little-endian. Inputs are IEEE doubles: parse the literals as doubles and sum in double precision, in order, so every language gets the same results.",
+  "float_to_pcm16": {
+    "rule": "clamp to [-1, 1]; negative x 32768, positive x 32767; round to nearest, ties away from zero",
+    "cases": [[0.0, 0], [1.0, 32767], [-1.0, -32768], [0.25, 8192], [-0.25, -8192], [1.5, 32767], [-2.0, -32768], [0.3, 9830], [-0.3, -9830], [0.999, 32734]]
+  },
+  "pcm16_le": {
+    "samples": [0, 1, -1, 32767, -32768, 256],
+    "hex": "00000100ffffff7f00800001"
+  },
+  "rms_level": {
+    "rule": "sqrt(mean(sample^2)) / 32768 over the whole int16 samples of the chunk (a trailing odd byte is ignored); 0 for an empty chunk",
+    "cases": [
+      {"hex": "00400040", "level": 0.5},
+      {"hex": "00c00040", "level": 0.5},
+      {"hex": "0000", "level": 0.0},
+      {"hex": "", "level": 0.0},
+      {"hex": "0080", "level": 1.0},
+      {"hex": "ff7f", "level": 0.999969482421875},
+      {"hex": "004000", "level": 0.5}
+    ]
+  },
+  "downsampler": {
+    "rule": "ratio = max(1, in_rate / out_rate); each output sample is the mean of the input samples since the previous one, emitted when the input position reaches the next multiple of ratio (the fractional position carries across push calls); frames of frame_samples PCM16 samples are returned as they fill",
+    "cases": [
+      {"name": "48k -> 16k", "in_rate": 48000, "out_rate": 16000, "frame_samples": 4,
+       "pushes": [[0.3, 0.3, 0.3, -0.6, -0.6, -0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]],
+       "frames": [[9830, -19661, 32767, 0]], "pending": 0},
+      {"name": "same rate passes through", "in_rate": 16000, "out_rate": 16000, "frame_samples": 3,
+       "pushes": [[0.1, 0.2, 0.3, 0.4]],
+       "frames": [[3277, 6553, 9830]], "pending": 1},
+      {"name": "44.1k ramp, split across pushes", "in_rate": 44100, "out_rate": 16000, "frame_samples": 4,
+       "pushes": [[-0.5, -0.45, -0.4, -0.35, -0.3, -0.25, -0.2, -0.15, -0.1, -0.05], [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55]],
+       "frames": [[-14746, -9830, -4915, 0]], "pending": 3}
+    ],
+    "count": {
+      "name": "44.1k for one second gives exactly 16000 samples",
+      "in_rate": 44100, "out_rate": 16000, "frame_samples": 1600, "push_size": 441, "pushes": 100,
+      "frames": 10, "pending": 0
+    }
+  }
+}
