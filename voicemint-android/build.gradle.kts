@@ -54,6 +54,15 @@ publishing {
                 name.set("VoiceMint Android SDK")
                 description.set("Talk to a VoiceMint agent by voice from an Android app.")
                 url.set("https://github.com/alphaaiservice/voicemint-android")
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                scm {
+                    url.set("https://github.com/alphaaiservice/voicemint-android")
+                }
             }
         }
     }

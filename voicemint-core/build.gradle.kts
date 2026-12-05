@@ -41,6 +41,15 @@ publishing {
                 name.set("VoiceMint mobile protocol core")
                 description.set("Live voice protocol, session state machine and PCM helpers for VoiceMint agents.")
                 url.set("https://github.com/alphaaiservice/voicemint-android")
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                scm {
+                    url.set("https://github.com/alphaaiservice/voicemint-android")
+                }
             }
         }
     }
