@@ -29,3 +29,6 @@ revoke it now (VoiceMint → Settings → Developers) and create a new one.
 Please do not open a public issue. Use GitHub's private vulnerability
 reporting on this repository ("Security" → "Report a vulnerability"). We
 answer within a few working days.
+
+If you cannot use GitHub's form, email **developers@alphaaiservice.com** with the subject
+"Security: voicemint-android". Do not include live secret keys in the report.

@@ -1,6 +1,9 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+
 plugins {
     id("org.jetbrains.kotlin.jvm")
-    `maven-publish`
+    id("com.vanniktech.maven.publish")
 }
 
 kotlin {
@@ -8,7 +11,6 @@ kotlin {
 }
 
 java {
-    withSourcesJar()
     // Bytecode Android (minSdk 24, D8 desugaring) consumes without fuss.
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
@@ -32,25 +34,13 @@ tasks.test {
     }
 }
 
-publishing {
-    publications {
-        create<MavenPublication>("release") {
-            artifactId = "voicemint-core"
-            from(components["java"])
-            pom {
-                name.set("VoiceMint mobile protocol core")
-                description.set("Live voice protocol, session state machine and PCM helpers for VoiceMint agents.")
-                url.set("https://github.com/alphaaiservice/voicemint-android")
-                licenses {
-                    license {
-                        name.set("MIT License")
-                        url.set("https://opensource.org/licenses/MIT")
-                    }
-                }
-                scm {
-                    url.set("https://github.com/alphaaiservice/voicemint-android")
-                }
-            }
-        }
+// Published as com.alphaaiservice.voicemint:voicemint-core (the artifact id is
+// the module name). Shared POM fields and signing: root build.gradle.kts.
+mavenPublishing {
+    // Central requires a javadoc jar; an empty one is accepted.
+    configure(KotlinJvm(javadocJar = JavadocJar.Empty(), sourcesJar = true))
+    pom {
+        name.set("VoiceMint mobile protocol core")
+        description.set("Live voice protocol, session state machine and PCM helpers for VoiceMint agents.")
     }
 }
