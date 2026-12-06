@@ -51,7 +51,7 @@ refused loudly so it cannot be shipped by accident.
 ## 2. Handshake
 
 ```
-GET wss://voicemint-api.alphaaiservice.com/api/v1/agents/{agent_id}/live
+GET wss://api.voicemint.io/api/v1/agents/{agent_id}/live
 Sec-WebSocket-Protocol: voicemint.live, vm_lst_…
 ```
 

@@ -1,8 +1,8 @@
 {
   "description": "MOBILE-PROTOCOL.md rule C2: base URL + agent id -> the live socket URL, or null when the constructor must refuse it (cleartext to a non-local host, a scheme other than http(s)/ws(s), no host, empty agent id).",
   "cases": [
-    {"base_url": "https://voicemint-api.alphaaiservice.com", "agent_id": "a1", "expect": "wss://voicemint-api.alphaaiservice.com/api/v1/agents/a1/live"},
-    {"base_url": "https://voicemint-api.alphaaiservice.com/", "agent_id": "a1", "expect": "wss://voicemint-api.alphaaiservice.com/api/v1/agents/a1/live"},
+    {"base_url": "https://api.voicemint.io", "agent_id": "a1", "expect": "wss://api.voicemint.io/api/v1/agents/a1/live"},
+    {"base_url": "https://api.voicemint.io/", "agent_id": "a1", "expect": "wss://api.voicemint.io/api/v1/agents/a1/live"},
     {"base_url": "https://example.com/voice/", "agent_id": "6650f1c2e4b0a1b2c3d4e5f6", "expect": "wss://example.com/voice/api/v1/agents/6650f1c2e4b0a1b2c3d4e5f6/live"},
     {"base_url": "wss://example.com", "agent_id": "a1", "expect": "wss://example.com/api/v1/agents/a1/live"},
     {"base_url": "https://example.com:8443", "agent_id": "a b/c", "expect": "wss://example.com:8443/api/v1/agents/a%20b%2Fc/live"},
@@ -16,7 +16,7 @@
     {"base_url": "https://example.com", "agent_id": "", "expect": null}
   ],
   "ws_urls": [
-    {"ws_url": "wss://voicemint-api.alphaaiservice.com/api/v1/agents/a1/live", "valid": true},
+    {"ws_url": "wss://api.voicemint.io/api/v1/agents/a1/live", "valid": true},
     {"ws_url": "ws://localhost:8000/api/v1/agents/a1/live", "valid": true},
     {"ws_url": "ws://example.com/api/v1/agents/a1/live", "valid": false},
     {"ws_url": "https://example.com/api/v1/agents/a1/live", "valid": false},
