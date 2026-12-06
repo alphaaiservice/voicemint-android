@@ -1,0 +1,151 @@
+name: Release
+
+# Publishes com.alphaaiservice.voicemint:voicemint-core and :voicemint-android
+# to Maven Central (Central Portal) when a tag v<version> is pushed, through the
+# vanniktech maven-publish plugin, signed with an in-memory GPG key. See
+# RELEASING.md for the secrets and the one-time Central Portal setup.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only. Publishing also needs the run to be on a tag (Use workflow from: Tags)."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Version and changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+      publish: ${{ steps.gate.outputs.publish }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version, the tag and CHANGELOG.md
+        id: gate
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          version="$(sed -n 's/^VERSION_NAME=\(.*\)$/\1/p' gradle.properties)"
+          if [ -z "$version" ]; then
+            echo "::error::VERSION_NAME is missing from gradle.properties"
+            exit 1
+          fi
+          bash .github/scripts/release-verify.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  ci:
+    name: CI
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  maven-local:
+    name: Publish to Maven local (dry run)
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # settings.gradle.kts drops :voicemint-android when there is no Android
+      # SDK; the hosted runner has one, but never publish half a release.
+      - name: Both modules are in the build
+        run: |
+          ./gradlew --no-daemon -q projects | tee projects.txt
+          grep -q "voicemint-core" projects.txt
+          grep -q "voicemint-android" projects.txt
+      - name: Publish to Maven local, with POM, sources and javadoc jars
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          ./gradlew --no-daemon publishToMavenLocal
+          for artifact in voicemint-core voicemint-android; do
+            dir="$HOME/.m2/repository/com/alphaaiservice/voicemint/$artifact/$VERSION"
+            ls -l "$dir"
+            for suffix in .pom -sources.jar -javadoc.jar; do
+              test -f "$dir/$artifact-$VERSION$suffix" || { echo "::error::missing $artifact-$VERSION$suffix"; exit 1; }
+            done
+          done
+          test -f "$HOME/.m2/repository/com/alphaaiservice/voicemint/voicemint-core/$VERSION/voicemint-core-$VERSION.jar"
+          test -f "$HOME/.m2/repository/com/alphaaiservice/voicemint/voicemint-android/$VERSION/voicemint-android-$VERSION.aar"
+
+  maven-central:
+    name: Publish to Maven Central
+    needs: [verify, maven-local]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/namespace/com.alphaaiservice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check the publishing secrets
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_KEY SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::secret $name is not set"; missing=1; fi
+          done
+          exit "$missing"
+      - name: Publish and release to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --no-configuration-cache publishAndReleaseToMavenCentral
+
+  github-release:
+    name: GitHub Release
+    needs: [verify, maven-central]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes-file release-notes.md "${flags[@]}"
+          fi

@@ -1,7 +1,9 @@
+import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
-    `maven-publish`
+    id("com.vanniktech.maven.publish")
 }
 
 android {
@@ -27,12 +29,6 @@ android {
         jvmTarget = "1.8"
     }
 
-    publishing {
-        singleVariant("release") {
-            withSourcesJar()
-        }
-    }
-
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -45,25 +41,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-publishing {
-    publications {
-        create<MavenPublication>("release") {
-            artifactId = "voicemint-android"
-            afterEvaluate { from(components["release"]) }
-            pom {
-                name.set("VoiceMint Android SDK")
-                description.set("Talk to a VoiceMint agent by voice from an Android app.")
-                url.set("https://github.com/alphaaiservice/voicemint-android")
-                licenses {
-                    license {
-                        name.set("MIT License")
-                        url.set("https://opensource.org/licenses/MIT")
-                    }
-                }
-                scm {
-                    url.set("https://github.com/alphaaiservice/voicemint-android")
-                }
-            }
-        }
+// Published as com.alphaaiservice.voicemint:voicemint-android (the artifact id
+// is the module name). Shared POM fields and signing: root build.gradle.kts.
+mavenPublishing {
+    configure(AndroidSingleVariantLibrary(variant = "release", sourcesJar = true, publishJavadocJar = true))
+    pom {
+        name.set("VoiceMint Android SDK")
+        description.set("Talk to a VoiceMint agent by voice from an Android app.")
     }
 }
