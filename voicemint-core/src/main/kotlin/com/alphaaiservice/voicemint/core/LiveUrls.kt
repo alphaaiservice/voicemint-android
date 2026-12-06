@@ -4,7 +4,7 @@ import java.net.URI
 
 /** Rule C2 (protocol/MOBILE-PROTOCOL.md): where the live socket is. Vectors in urls.json. */
 object LiveUrls {
-    const val DEFAULT_BASE_URL = "https://voicemint-api.alphaaiservice.com"
+    const val DEFAULT_BASE_URL = "https://api.voicemint.io"
 
     private val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "[::1]", "::1", "10.0.2.2")
 

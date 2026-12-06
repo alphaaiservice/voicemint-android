@@ -61,7 +61,7 @@ def voicemint_token(body: dict, user=Depends(current_user)):
     return {"ws_url": s["ws_url"], "token": s["token"]}
 ```
 
-Or plain HTTP: `POST https://voicemint-api.alphaaiservice.com/api/v1/agents/{agent_id}/live-sessions`
+Or plain HTTP: `POST https://api.voicemint.io/api/v1/agents/{agent_id}/live-sessions`
 with `Authorization: Bearer $VOICEMINT_API_KEY` (a key with `agents.write`).
 Authenticate *your* user on that endpoint: each token spends your credits.
 
@@ -116,7 +116,7 @@ Prefer callbacks? Set `session.listener = object : VoiceMintListener { override 
 
 | | |
 |---|---|
-| `VoiceMintSession(context, token, agentId, baseUrl = "https://voicemint-api.alphaaiservice.com", speakerphone = true, httpClient = null)` | socket `wss://…/api/v1/agents/{agentId}/live`; `http://` only for `localhost` / `10.0.2.2` |
+| `VoiceMintSession(context, token, agentId, baseUrl = "https://api.voicemint.io", speakerphone = true, httpClient = null)` | socket `wss://…/api/v1/agents/{agentId}/live`; `http://` only for `localhost` / `10.0.2.2` |
 | `VoiceMintSession.fromLiveSession(context, token, wsUrl, …)` | use the mint response's `ws_url` |
 | `start()` | connect and talk; returns at once; once per session |
 | `stop()` | hang up (`{"type":"stop"}`); safe any time, any number of times |
