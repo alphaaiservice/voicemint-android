@@ -1,6 +1,6 @@
 # VoiceMint Android SDK
 
-Let your Android app talk to a [VoiceMint](https://voicemint.alphaaiservice.com)
+Let your Android app talk to a [VoiceMint](https://voicemint.io)
 agent by voice: microphone in, the agent's voice out, live transcripts, barge-in.
 
 - Kotlin, minSdk 24, OkHttp WebSocket, coroutines `Flow` or a listener for events.
@@ -18,22 +18,18 @@ agent by voice: microphone in, the agent's voice out, live transcripts, barge-in
 
 ## Install
 
-Until the first release is published (Maven Central, coordinates below), build
-from source:
-
-```bash
-git clone https://github.com/alphaaiservice/voicemint-android
-cd voicemint-android && ./gradlew :voicemint-android:publishToMavenLocal   # needs ANDROID_HOME
-```
+From [Maven Central](https://central.sonatype.com/artifact/com.alphaaiservice.voicemint/voicemint-android):
 
 ```kotlin
-// settings.gradle.kts: repositories { mavenLocal(); google(); mavenCentral() }
+// settings.gradle.kts: repositories { google(); mavenCentral() }
 dependencies {
-    implementation("com.alphaaiservice.voicemint:voicemint-android:0.1.0")
+    implementation("com.alphaaiservice.voicemint:voicemint-android:0.1.1")
 }
 ```
 
-(Or include the two modules as a composite build: `includeBuild("../voicemint-android")`.)
+(To try unreleased changes, build from source with
+`./gradlew :voicemint-android:publishToMavenLocal` and add `mavenLocal()`, or
+include the two modules as a composite build: `includeBuild("../voicemint-android")`.)
 
 The library's manifest merges `INTERNET`, `RECORD_AUDIO` and
 `MODIFY_AUDIO_SETTINGS` into your app; nothing to add by hand.
